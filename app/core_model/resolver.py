@@ -1,13 +1,17 @@
 """
-Core Model Task 1 — Objective Resolver for Relict Core.
+Core Model Task 1 - Objective Resolver for Relict Core.
 
 Interprets the natural-language objective into a StructuredObjective.
-Uses the configured ModelClient when available, and falls back to robust
-deterministic extraction if the external model service is unreachable.
+
+- If a ModelClient is configured, the model is the only resolver. A model
+  failure is raised (never replaced by a heuristic guess); the orchestrator
+  reports it as a failed run with the real error message.
+- If no ModelClient is configured, a deterministic heuristic parser is used.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -24,6 +28,24 @@ from app.models.requests import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _clarification_required() -> StructuredObjective:
+    """Valid CLARIFICATION_REQUIRED object for the pipeline model.
+
+    The pipeline StructuredObjective cannot hold None (lists and
+    desired_change are required types), so a refusal is expressed with empty
+    values. The orchestrator stops on ambiguity_status before any later stage
+    reads these fields.
+    """
+    return StructuredObjective(
+        target_phenotypes=[],
+        biological_processes=[],
+        desired_change="",
+        relevant_concepts=[],
+        retrieval_targets=[],
+        ambiguity_status=AmbiguityStatus.CLARIFICATION_REQUIRED,
+    )
 
 
 def _is_vague_or_ambiguous(text: str) -> bool:
@@ -74,14 +96,7 @@ def _heuristic_resolve(
     text = project.objective.strip()
 
     if _is_vague_or_ambiguous(text):
-        return StructuredObjective(
-            target_phenotypes=None,
-            biological_processes=None,
-            desired_change=None,
-            relevant_concepts=None,
-            retrieval_targets=None,
-            ambiguity_status=AmbiguityStatus.CLARIFICATION_REQUIRED,
-        )
+        return _clarification_required()
 
     genes = list(run_config.candidate_genes)
     species = project.species or "target species"
@@ -220,38 +235,29 @@ class CoreModelObjectiveResolver:
         """Resolve a natural-language objective into a StructuredObjective."""
         objective_text = project.objective.strip()
 
-        # If a live model client is provided or configured, try model-based parsing
-        if self.model_client is not None:
-            try:
-                template = _load_prompt_template()
-                prompt = template.format(objective=objective_text)
-                raw_output = self.model_client.generate(prompt)
-                parsed = _extract_json(raw_output)
+        if self.model_client is None:
+            return _heuristic_resolve(project, run_config)
 
-                ambiguity = parsed.get("ambiguity_status", "CLEAR")
-                if ambiguity == "CLARIFICATION_REQUIRED":
-                    return StructuredObjective(
-                        target_phenotypes=None,
-                        biological_processes=None,
-                        desired_change=None,
-                        relevant_concepts=None,
-                        retrieval_targets=None,
-                        ambiguity_status=AmbiguityStatus.CLARIFICATION_REQUIRED,
-                    )
+        # Model path: no silent heuristic fallback. Any failure is raised so the
+        # orchestrator reports the real error instead of a guessed objective.
+        try:
+            template = _load_prompt_template()
+            prompt = template.format(objective=objective_text)
+            raw_output = await asyncio.to_thread(self.model_client.generate, prompt)
+            parsed = _extract_json(raw_output)
+        except Exception as exc:
+            logger.error("Model-based objective resolution failed: %s", exc)
+            raise
 
-                return StructuredObjective(
-                    target_phenotypes=parsed.get("target_phenotypes") or [],
-                    biological_processes=parsed.get("biological_processes") or [],
-                    desired_change=parsed.get("desired_change") or objective_text,
-                    relevant_concepts=parsed.get("relevant_concepts") or [],
-                    retrieval_targets=parsed.get("retrieval_targets") or [],
-                    ambiguity_status=AmbiguityStatus.CLEAR,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Model-based objective resolution failed (%s); falling back to deterministic resolution.",
-                    exc,
-                )
+        # Anything other than an explicit CLEAR is treated as a refusal.
+        if parsed.get("ambiguity_status") != "CLEAR":
+            return _clarification_required()
 
-        # Fallback to deterministic resolution
-        return _heuristic_resolve(project, run_config)
+        return StructuredObjective(
+            target_phenotypes=parsed.get("target_phenotypes") or [],
+            biological_processes=parsed.get("biological_processes") or [],
+            desired_change=parsed.get("desired_change") or objective_text,
+            relevant_concepts=parsed.get("relevant_concepts") or [],
+            retrieval_targets=parsed.get("retrieval_targets") or [],
+            ambiguity_status=AmbiguityStatus.CLEAR,
+        )
