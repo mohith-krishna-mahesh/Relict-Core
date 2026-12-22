@@ -92,3 +92,5 @@ htmlcov/
 #Modle OpenWeights- checkpoints 
 # ────────────────────────────────────────────────
 app/core_model/training/checkpoints/
+probe_results.json
+fully_vague_dump.txt
