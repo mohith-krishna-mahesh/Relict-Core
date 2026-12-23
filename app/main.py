@@ -74,8 +74,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             )
             repository.save_state(failed_state)
 
+    # Objective resolver: heuristic by default; fine-tuned adapter if opted in
+    # via RELICT_USE_ADAPTER_MODEL=true (needs CUDA, torch, peft, bitsandbytes).
+    model_client = None
+    if settings.use_adapter_model:
+        # Explicit opt-in: fail loudly at startup rather than silently serving the heuristic.
+        import logging
+
+        from app.core_model.inference.adapter_client import AdapterModelClient
+
+        model_client = AdapterModelClient()
+        model_client.warmup()
+        logging.getLogger("relict.main").warning("Objective resolver: fine-tuned adapter active.")
+    else:
+        import logging
+
+        logging.getLogger("relict.main").warning(
+            "Objective resolver: heuristic resolver active (development only)."
+        )
+    resolver = CoreModelObjectiveResolver(model_client=model_client)
+
     # Wire real production stage implementations
-    resolver = CoreModelObjectiveResolver()
     retriever = RetrievalOrchestrator()
     planner = ProductionStrategicPlanner()
     validator = PlanValidator()

@@ -153,6 +153,15 @@ class Settings(BaseSettings):
         description="Hugging Face repository ID for the objective resolution QLoRA adapter."
     )
 
+    use_adapter_model: bool = Field(
+        default=False,
+        description=(
+            "If true, the objective resolver uses the local fine-tuned QLoRA adapter "
+            "(needs CUDA, torch, peft, bitsandbytes). If false, the deterministic "
+            "heuristic resolver is used. Env var: RELICT_USE_ADAPTER_MODEL."
+        ),
+    )
+
     # ------------------------------------------------------------------
     # Auth — bearer token validation
     # ------------------------------------------------------------------

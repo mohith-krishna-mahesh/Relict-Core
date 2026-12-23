@@ -44,6 +44,7 @@ training = [
     "bitsandbytes",
     "unsloth",
 ]
+gpu = ["torch", "transformers", "peft", "bitsandbytes", "accelerate"]
 local = [
     "ollama",
     "llama-cpp-python",

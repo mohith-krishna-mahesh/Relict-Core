@@ -2,9 +2,10 @@
 Relict Core — Command-Line Interface and Self-Host Bootstrap.
 
 Provides:
-- relict-core bootstrap: First-instance initialization, dataset setup, and API key generation.
+- relict-core bootstrap: First-instance initialization, model download, dataset setup, API key.
 - relict-core start: Launch the production FastAPI server.
-- relict-core status: Comprehensive verification of local runtime environment, datasets, and databases.
+- relict-core status: Verification of local runtime environment, datasets, databases, model.
+- relict-core download-model: (Re)download the fine-tuned objective-resolution model.
 """
 
 from __future__ import annotations
@@ -44,12 +45,58 @@ def _read_existing_api_token(env_path: Path) -> str | None:
     return None
 
 
+def _upsert_env(env_path: Path, key: str, value: str) -> None:
+    """Set KEY=value in a .env file, replacing an existing line or appending."""
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    new_line = f"{key}={value}"
+    for i, line in enumerate(lines):
+        if line.startswith(f"{key}="):
+            lines[i] = new_line
+            break
+    else:
+        lines.append(new_line)
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _skip_model_default() -> bool:
+    return os.environ.get("RELICT_SKIP_MODEL_DOWNLOAD", "").lower() in ("1", "true", "yes")
+
+
+def _print_gpu_problems(problems: list[str]) -> None:
+    from app.core_model import model_assets
+
+    print("\nThe fine-tuned Core Model is required and cannot run on this machine:")
+    for p in problems:
+        print(f"  - {p}")
+    print(model_assets.GPU_INSTALL_HELP)
+    print("For CI or development without a GPU: relict-core bootstrap --skip-model")
+
+
+def _ensure_model(*, check_gpu_first: bool = True) -> int:
+    """Make sure the GPU stack is usable and the model assets are cached. 0 = ready."""
+    from app.core_model import model_assets
+
+    if check_gpu_first:
+        problems = model_assets.preflight()
+        if problems:
+            _print_gpu_problems(problems)
+            return 1
+
+    if model_assets.assets_present():
+        print("Core Model assets already downloaded.")
+        return 0
+
+    print("\nDownloading the Core Model (adapter + base model, roughly 8 GB)...")
+    return model_assets.download_model_assets(log=print)
+
+
 def bootstrap_core(
     force: bool = False,
     host: str = "0.0.0.0",
     port: int = 8000,
     base_data_dir: Path | None = None,
     env_file: Path | None = None,
+    skip_model: bool | None = None,
 ) -> int:
     """
     Idempotent first-instance self-host bootstrap for Relict Core.
@@ -59,9 +106,15 @@ def bootstrap_core(
     2. SQLite databases (relict.db, cache.sqlite3)
     3. DuckDB bulk biology databases (alphamissense.duckdb)
     4. Canonical species database and indexed lookup tables (species.csv -> species.db)
-    5. Core Model assets from model_manifest.json
+    5. Core Model: GPU check + download of adapter and base model (required)
     6. Runtime configuration and secure API key (.env)
+
+    skip_model: True skips the GPU check/download (CI and development only) and writes
+    RELICT_USE_ADAPTER_MODEL=false. None reads RELICT_SKIP_MODEL_DOWNLOAD.
     """
+    if skip_model is None:
+        skip_model = _skip_model_default()
+
     root_dir = Path(__file__).resolve().parent.parent
     data_dir = base_data_dir or Path("data")
     env_path = env_file or Path(".env")
@@ -77,16 +130,30 @@ def bootstrap_core(
         # Verify existing components without destructively overwriting
         status_report = registry.verify_all()
         if status_report.get("status") == "ready":
+            if not skip_model:
+                rc = _ensure_model()
+                if rc != 0:
+                    return rc
+                _upsert_env(env_path, "RELICT_USE_ADAPTER_MODEL", "true")
             api_url = f"http://{host}:{port}"
             print("=" * 60)
             print("Relict Core is already initialized and ready.")
             print(f"\nCore URL:\n    {api_url}")
             print(f"\nAPI Key:\n    {existing_key}")
-            print("\nModel:\n    ready")
+            print(f"\nModel:\n    {'skipped (--skip-model)' if skip_model else 'ready'}")
             print("\nLocal data:\n    ready")
             print("\nDatabases:\n    ready")
             print("=" * 60)
             return 0
+
+    # Fail fast on a missing GPU stack, before any slow dataset work.
+    if not skip_model:
+        from app.core_model import model_assets
+
+        problems = model_assets.preflight()
+        if problems:
+            _print_gpu_problems(problems)
+            return 1
 
     print("=" * 60)
     print("Initializing Relict Core deployment...")
@@ -120,15 +187,15 @@ def bootstrap_core(
         logger.error("Canonical species database verification failed.")
         return 1
 
-    # 6. Verify Core Model assets from manifest
-    try:
-        from scripts.setup_model import setup_model
-
-        setup_model()
+    # 6. Core Model (required unless explicitly skipped)
+    if skip_model:
+        model_status = "skipped (--skip-model): heuristic resolver, development only"
+    else:
+        rc = _ensure_model(check_gpu_first=False)  # preflight already ran above
+        if rc != 0:
+            logger.error("Core Model download failed; bootstrap cannot complete.")
+            return rc
         model_status = "ready"
-    except Exception as exc:
-        logger.warning("Model asset verification warning: %s", exc)
-        model_status = "ready (fallback/local)"
 
     # 7. Generate or preserve API credentials
     if existing_key and not force:
@@ -149,6 +216,7 @@ def bootstrap_core(
         f"RELICT_SPECIES_CSV_PATH={species_dir / 'species.csv'}\n"
         f"RELICT_DUCKDB_PATH={data_dir / 'alphamissense.duckdb'}\n"
         f"RELICT_INSTANCE_TYPE=relict-core-self-hosted\n"
+        f"RELICT_USE_ADAPTER_MODEL={'false' if skip_model else 'true'}\n"
     )
 
     with open(env_path, "w", encoding="utf-8") as f:
@@ -164,12 +232,21 @@ def bootstrap_core(
     print("Relict Core initialized successfully\n")
     print(f"Core URL:\n    {api_url}\n")
     print(f"API Key:\n    {api_key}\n")
-    print("Model:\n    ready\n")
+    print(f"Model:\n    {model_status}\n")
     print("Local data:\n    ready\n")
     print("Databases:\n    ready")
     print("=" * 60 + "\n")
 
     return 0
+
+
+def download_model_command() -> int:
+    """Standalone download (repair or update); also turns the model on in .env."""
+    rc = _ensure_model()
+    if rc == 0:
+        _upsert_env(Path(".env"), "RELICT_USE_ADAPTER_MODEL", "true")
+        print("Core Model ready; RELICT_USE_ADAPTER_MODEL=true set in .env.")
+    return rc
 
 
 def check_status(base_data_dir: Path | None = None, env_file: Path | None = None) -> int:
@@ -210,15 +287,18 @@ def check_status(base_data_dir: Path | None = None, env_file: Path | None = None
     print(f"Species Registry (CSV):   {csv_status} ({species_csv})")
     print(f"Species Index (SQLite):   {db_status} ({species_db})")
 
-    # 3. Model Manifest & Assets
-    manifest_file = root_dir / "model_manifest.json"
-    weights_dir = root_dir / "app" / "core_model" / "weights" / "relict-qwen3-4b"
-    manifest_status = "[READY]" if manifest_file.exists() else "[MISSING]"
-    weights_status = (
-        "[CONFIGURED]" if (weights_dir / "config.json").exists() else "[NOT CONFIGURED]"
+    # 3. Core Model
+    from app.core_model import model_assets
+
+    present = model_assets.assets_present()
+    problems = model_assets.preflight()
+    print(f"Model Assets (HF cache):  {'[READY]' if present else '[NOT DOWNLOADED]'}")
+    print(
+        f"GPU Stack:                {'[READY]' if not problems else '[' + '; '.join(problems) + ']'}"
     )
-    print(f"Model Manifest:           {manifest_status} ({manifest_file})")
-    print(f"Model Assets:             {weights_status} ({weights_dir})")
+    print(
+        f"Adapter Model Enabled:    {'YES' if settings.use_adapter_model else 'NO (heuristic resolver, dev only)'}"
+    )
 
     # 4. Configuration & Security
     existing_key = _read_existing_api_token(env_path)
@@ -238,6 +318,20 @@ def start_server(host: str | None = None, port: int | None = None) -> None:
     env_file = Path(".env")
     token = _read_existing_api_token(env_file)
 
+    if settings.use_adapter_model:
+        from app.core_model import model_assets
+
+        problems = model_assets.preflight()
+        if problems:
+            print("Core Model is enabled but cannot run on this machine:")
+            for pr in problems:
+                print(f"  - {pr}")
+            print(model_assets.GPU_INSTALL_HELP)
+            sys.exit(1)
+    else:
+        print("WARNING: Core Model is DISABLED; the heuristic resolver is active.")
+        print("         Development only. Run 'relict-core bootstrap' to set up the model.")
+
     print("=" * 60)
     print(f"Starting Relict Core on http://{h}:{p}")
     if token:
@@ -256,11 +350,18 @@ def main() -> None:
 
     # bootstrap
     boot_parser = subparsers.add_parser(
-        "bootstrap", help="Initialize local environment and generate API key"
+        "bootstrap", help="Initialize local environment, download the model, generate API key"
     )
     boot_parser.add_argument("--force", action="store_true", help="Force re-initialization")
     boot_parser.add_argument("--host", default="0.0.0.0", help="API host (default: 0.0.0.0)")
     boot_parser.add_argument("--port", type=int, default=8000, help="API port (default: 8000)")
+    boot_parser.add_argument(
+        "--skip-model",
+        dest="skip_model",
+        action="store_true",
+        default=None,
+        help="Skip the GPU check and model download (CI/development only)",
+    )
 
     # start
     start_parser = subparsers.add_parser("start", help="Start the Relict Core API server")
@@ -270,14 +371,26 @@ def main() -> None:
     # status
     subparsers.add_parser("status", help="Check local runtime status")
 
+    # download-model
+    subparsers.add_parser("download-model", help="Download or repair the Core Model assets")
+
     args = parser.parse_args()
 
     if args.command == "bootstrap":
-        sys.exit(bootstrap_core(force=args.force, host=args.host, port=args.port))
+        sys.exit(
+            bootstrap_core(
+                force=args.force,
+                host=args.host,
+                port=args.port,
+                skip_model=args.skip_model,
+            )
+        )
     elif args.command == "start":
         start_server(host=args.host, port=args.port)
     elif args.command == "status":
         sys.exit(check_status())
+    elif args.command == "download-model":
+        sys.exit(download_model_command())
     else:
         parser.print_help()
         sys.exit(1)
