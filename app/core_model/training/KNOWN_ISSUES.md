@@ -6,6 +6,13 @@ Written 2026-12-23. Owner: Member 1 (Core Model / ML).
 
 
 
+## 0. Model requirement and dev fallback
+
+- Real runs require the fine-tuned adapter (`Qwen/Qwen3-4B-Instruct-2507` plus the QLoRA adapter from Hugging Face) and an NVIDIA GPU with CUDA. Install with `pip install -e ".[gpu]"`.
+- `relict-core bootstrap` checks the GPU stack, downloads about 8 GB into the Hugging Face cache, and sets `RELICT_USE_ADAPTER_MODEL=true`.
+- `relict-core bootstrap --skip-model` (or `RELICT_SKIP_MODEL_DOWNLOAD=1`) is for dev/CI only. With no model client configured, objective resolution uses a regex heuristic. It does not represent model behaviour and must not be used for real runs.
+- The model is adapter-only. No merged checkpoint exists.
+- A fresh-machine download from the Hugging Face Hub has not been tested end to end.
 \## 1. Over-refusal on short, plain, clear objectives
 
 
