@@ -27,10 +27,31 @@ SQLite Databases (WAL)        DuckDB (Read-Only)
 
 ## 2. First-Instance Bootstrap
 
-To perform full local initialization on a clean machine:
+Core requires an NVIDIA GPU with CUDA. Bootstrap downloads about 8 GB (base model plus adapter) into the Hugging Face cache.
+
+Install the GPU dependencies first:
+
+```bash
+pip install -e ".[gpu]"
+```
+
+On RTX 50-series (Blackwell) cards, install `torch` from the CUDA 12.8 index first:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+```
+
+Then run full local initialization on a clean machine:
 
 ```bash
 relict-core bootstrap
+```
+
+For CI or development without a GPU, skip the GPU check and model download. **Dev/CI only:** without the model, objective resolution falls back to a regex heuristic that is not suitable for real runs.
+
+```bash
+relict-core bootstrap --skip-model
+# or set RELICT_SKIP_MODEL_DOWNLOAD=1
 ```
 
 ### What Bootstrap Performs:
@@ -38,7 +59,7 @@ relict-core bootstrap
 2. **SQLite Initialization**: Sets up `data/relict.db` and `data/cache.sqlite3` with WAL mode, foreign keys, table schemas, and runs read-write verification tests.
 3. **DuckDB Initialization**: Initializes `data/alphamissense.duckdb` and verifies read-only query capabilities.
 4. **Species Database Preparation**: Verifies `data/species/species.csv` (~1.4M species) or decompresses `species.csv.gz`, and generates a high-speed SQLite indexed lookup database (`data/species/species.db`).
-5. **Core Model Verification**: Verifies `model_manifest.json` assets and backend usability.
+5. **Core Model Download**: Runs a GPU preflight check and downloads the base model (`Qwen/Qwen3-4B-Instruct-2507`) and QLoRA adapter into the Hugging Face cache (not into `app/core_model/weights/`), then sets `RELICT_USE_ADAPTER_MODEL=true` in `.env` (unless `--skip-model` is used).
 6. **API Key Generation**: Generates a secure bearer token (`rc_live_<hex>`) and writes `.env` with restrictive permissions (`0600`).
 
 ---

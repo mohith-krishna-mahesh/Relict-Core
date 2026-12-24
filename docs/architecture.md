@@ -1489,8 +1489,6 @@ Unknown evidence is not treated as proof of safety, compatibility, conflict, or 
 │   └── chopchop/
 │
 ├── scripts/
-│   ├── setup_model.py
-│   ├── download_model.py
 │   └── prefetch_demo_species.py
 │
 ├── data/
@@ -1506,7 +1504,6 @@ Unknown evidence is not treated as proof of safety, compatibility, conflict, or 
 │       ├── test.yml
 │       └── publish-model.yml
 │
-├── model_manifest.json
 ├── .gitignore
 ├── .gitattributes
 ├── pyproject.toml

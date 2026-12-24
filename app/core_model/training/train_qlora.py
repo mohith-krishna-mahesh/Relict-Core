@@ -3,7 +3,8 @@ QLoRA fine-tuning for the Objective Resolution task (Core Model).
 
 ASSUMPTIONS TO VERIFY BEFORE RUNNING — these will break the script if wrong:
 1. MODEL_NAME must be the HF repo id for the safetensors weights, NOT the Ollama
-   tag. Check model_manifest.json for the correct id and swap it in below.
+   tag. Keep it in sync with merge_adapter.py and app/core_model/model_assets.py
+   (hardcoded in all three places).
 2. build_prompt_completion() assumes app/core_model/prompts/objective_resolution.txt
    contains a `{objective}` placeholder you can .format() into. If the file uses a
    different placeholder name or structure, edit build_prompt_completion() to match
@@ -24,8 +25,8 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from trl import SFTTrainer, SFTConfig
 from datasets import Dataset
 
-# --- CONFIG: verify against model_manifest.json before running ---
-MODEL_NAME = "Qwen/Qwen3-4B-Instruct-2507"  # <-- CHECK model_manifest.json, this may be wrong
+# Must match BASE_MODEL_NAME in merge_adapter.py and app/core_model/model_assets.py.
+MODEL_NAME = "Qwen/Qwen3-4B-Instruct-2507"
 
 THIS_DIR = Path(__file__).parent
 # sft_task1_final_v3.jsonl was the 412-record, agriculture-only pool that
