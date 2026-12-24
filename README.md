@@ -50,4 +50,5 @@ One timing test, `tests/knowledge_retrieval/test_adversarial.py::test_bulk_looku
 - [Self-hosting and bootstrap](docs/self-hosting.md)
 - [Architecture](docs/architecture.md)
 - [Core model known issues](app/core_model/training/KNOWN_ISSUES.md) (includes the over-refusal limitation on short objectives)
+- [External data source reference](docs/oracle-api-reference.md) (upstream APIs used by Knowledge Retrieval)
 - API contract: `app/openapi/api.contract.json`
