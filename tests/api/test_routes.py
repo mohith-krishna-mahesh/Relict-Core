@@ -159,6 +159,11 @@ class TestHealthRoute:
         resp = client.get("/v1/health")
         assert "application/json" in resp.headers["content-type"]
 
+    def test_unprefixed_health_alias_is_200(self, client: TestClient) -> None:
+        resp = client.get("/health")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "ok"
+
 
 # ===========================================================================
 # GET /v1/system

@@ -138,6 +138,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(health.router)
 app.include_router(health.router, prefix="/v1")
 app.include_router(system.router, prefix="/v1")
 app.include_router(auth.router, prefix="/v1")
