@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # Re-export so route modules only need to import from one place
 from app.models.data import Gene, Species
+from app.models.requests import Scope
 
 __all__ = [
     "Gene",
@@ -128,6 +129,13 @@ class ContractRunRequest(BaseModel):
 
     species: str = Field(
         description="Target species (scientific name, common name, or taxonomy ID)."
+    )
+    scope: Scope | None = Field(
+        default=None,
+        description=(
+            "Optional Relict project scope governing permitted retrieval sources. "
+            "Defaults to 'de-extinction' when omitted for backward compatibility."
+        ),
     )
     research_objective: str = Field(description="Natural-language research objective.")
     candidate_genes: list[str] = Field(

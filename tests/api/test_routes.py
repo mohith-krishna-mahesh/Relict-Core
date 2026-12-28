@@ -809,3 +809,48 @@ class TestBackgroundStatePreservation:
         assert "queued" in state.timestamps
         assert "started" in state.timestamps
         assert "completed" in state.timestamps
+
+
+class TestRunScopeForwarding:
+    def teardown_method(self) -> None:
+        _clear()
+
+    def test_explicit_scope_forwarded_to_project_context(self) -> None:
+        from app.models.requests import Scope
+
+        orch, repo = _make_orchestrator()
+        tc = _client_with(orch, repo)
+        body = {**_VALID_BODY, "scope": "conservation"}
+        resp = tc.post("/v1/runs", json=body)
+        assert resp.status_code == 200
+        run_id = resp.json()["run_id"]
+
+        for _ in range(50):
+            if repo.has_result(run_id):
+                break
+            time.sleep(0.05)
+
+        assert repo.load_result(run_id).project_context.scope == Scope.CONSERVATION
+
+    def test_omitted_scope_defaults_to_de_extinction(self) -> None:
+        from app.models.requests import Scope
+
+        orch, repo = _make_orchestrator()
+        tc = _client_with(orch, repo)
+        resp = tc.post("/v1/runs", json=_VALID_BODY)
+        assert resp.status_code == 200
+        run_id = resp.json()["run_id"]
+
+        for _ in range(50):
+            if repo.has_result(run_id):
+                break
+            time.sleep(0.05)
+
+        assert repo.load_result(run_id).project_context.scope == Scope.DE_EXTINCTION
+
+    def test_invalid_scope_returns_422(self) -> None:
+        orch, repo = _make_orchestrator()
+        tc = _client_with(orch, repo)
+        body = {**_VALID_BODY, "scope": "not-a-valid-scope"}
+        resp = tc.post("/v1/runs", json=body)
+        assert resp.status_code == 422

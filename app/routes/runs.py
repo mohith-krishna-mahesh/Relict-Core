@@ -202,17 +202,19 @@ async def submit_run(
     route_run_id = str(uuid.uuid4())
 
     # ── BUILD INTERNAL MODELS ─────────────────────────────────────────
-    # Scope gap: use DE_EXTINCTION as documented default.
-    # Product decision required before changing this default.
-    logger.warning(
-        "POST /v1/runs: contract has no scope field; using default scope=de-extinction for run %s",
-        route_run_id,
-    )
+    if body.scope is None:
+        logger.warning(
+            "POST /v1/runs: no scope field provided; using default scope=de-extinction for run %s",
+            route_run_id,
+        )
+        effective_scope = Scope.DE_EXTINCTION
+    else:
+        effective_scope = body.scope
 
     project = ProjectContext(
         project_id=route_run_id,
         species=body.species,
-        scope=Scope.DE_EXTINCTION,
+        scope=effective_scope,
         objective=body.research_objective,
     )
 
