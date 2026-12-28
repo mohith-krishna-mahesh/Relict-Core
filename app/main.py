@@ -36,9 +36,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.cache.sqlite_client import ensure_schema, open_connection
+from app.cache.sqlite_client import SQLiteCache, ensure_schema, open_connection
 from app.cache.sqlite_repository import SQLiteRunRepository
-from app.config import settings
+from app.config import RetrievalSettings, settings
 from app.core_model.resolver import CoreModelObjectiveResolver
 from app.knowledge_retrieval.retrieval import RetrievalOrchestrator
 from app.planner.adapter import ProductionStrategicPlanner
@@ -95,7 +95,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     resolver = CoreModelObjectiveResolver(model_client=model_client)
 
     # Wire real production stage implementations
-    retriever = RetrievalOrchestrator()
+    retrieval_settings = RetrievalSettings()
+    retrieval_cache = SQLiteCache(
+        db_path=retrieval_settings.cache_db_path,
+        default_ttl=retrieval_settings.default_cache_ttl_seconds,
+    )
+    retriever = RetrievalOrchestrator(settings=retrieval_settings, cache=retrieval_cache)
     planner = ProductionStrategicPlanner()
     validator = PlanValidator()
     analyzer = DefaultPostPlanAnalyzer()

@@ -164,6 +164,11 @@ class TestHealthRoute:
         assert resp.status_code == 200
         assert resp.json()["status"] == "ok"
 
+    def test_lifespan_wires_sqlite_cache_into_retriever(self, client: TestClient) -> None:
+        from app.cache.sqlite_client import SQLiteCache
+
+        assert isinstance(client.app.state.orchestrator._retriever.cache, SQLiteCache)  # type: ignore[union-attr]
+
 
 # ===========================================================================
 # GET /v1/system
