@@ -18,33 +18,18 @@ For detailed model-level diagnostics and probe data, see [app/core_model/trainin
 
 - **Descriptive `retrieval_targets` (`OBSERVED` / `UNCONFIRMED` downstream effect)**
   - **OBSERVED:** The model emits descriptive phrases in `retrieval_targets` (e.g., *"MHC class II locus in Diceros bicornis"*) rather than canonical gene symbols/IDs.
-  - **UNCONFIRMED:** Whether downstream retrieval failures are directly caused by phrase-style `retrieval_targets`.
-
-- **`ambiguity_status` casing inconsistency (`OBSERVED` / `UNCONFIRMED` expected casing)**
-  - **OBSERVED:** `ambiguity_status` casing differs between stored rows (`'clear'` in `b700b96f` vs. `'CLARIFICATION_REQUIRED'` in `7644ff6f`).
-  - **UNCONFIRMED:** `app/openapi/api.contract.json` does not specify `ambiguity_status` casing, so the expected canonical casing is unconfirmed.
+  - **Note:** Knowledge Retrieval now derives concise fallback targets from descriptive phrases when no short targets exist (`f12b401`), but the model itself still emits phrase-style targets.
 
 ---
 
 ## Pipeline & Integration
 
-- **Missing `scope` in `POST /v1/runs` (`OBSERVED` / `UNCONFIRMED` effect)**
-  - **OBSERVED:** Core logs `"POST /v1/runs: contract has no scope field; using default scope=de-extinction"`.
-  - **UNCONFIRMED:** Whether this causes Conservation projects to receive the wrong retrieval sources.
-
-- **Rhino MHC run retrieval failure (`OBSERVED` / `UNCONFIRMED` cause)**
-  - **OBSERVED:** The Rhino MHC run fails at the Knowledge Retrieval stage with `INSUFFICIENT_EVIDENCE`.
-  - **UNCONFIRMED:** Root cause is unconfirmed; candidate causes include phrase-style `retrieval_targets`, wrong `scope` (`de-extinction` instead of `conservation`), or sparse upstream data.
-
-- **Validator called without objective or evidence (`VERIFIED` in code)**
-  - **VERIFIED:** In `app/run_manager/orchestrator.py` (line 494), `self._validator.validate(selected_strategy, run_config)` is called without `objective`, `project`, or `evidence`, so objective-based validation checks never run in production.
+- **Rhino MHC run retrieval failure (`OBSERVED` / `UNCONFIRMED` remaining causes)**
+  - **OBSERVED:** The Rhino MHC run previously failed at Knowledge Retrieval with `INSUFFICIENT_EVIDENCE`.
+  - **Status:** Phrase-target dropping in `_build_targets()` is fixed (`f12b401`) and Genome10K no longer emits records on unrelated HTTP 200 responses (`4150f88`), but an end-to-end live rerun is still needed to rule out sparse upstream data or species resolution issues.
 
 - **Post-plan partial analysis (`OBSERVED`, by design)**
   - Post-plan analysis returns `PARTIAL_ANALYSIS` when optional external tools (e.g., guide/risk tools) are unavailable; the run still completes by design.
-
-- **Repeated `GET /health 404 Not Found` in Core logs (`OBSERVED` / `UNCONFIRMED` cause)**
-  - **OBSERVED:** Core logs show repeated `GET /health 404 Not Found` requests.
-  - **UNCONFIRMED:** Cause is unconfirmed (probably harmless).
 
 ---
 
