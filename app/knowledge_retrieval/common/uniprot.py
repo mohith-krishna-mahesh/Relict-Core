@@ -30,7 +30,15 @@ class UniprotClient(BaseClient):
         for target in targets[:5]:
             try:
                 search_url = f"{self.BASE_URL}/uniprotkb/search"
-                params = {"query": f"gene:{target} AND organism_name:{org_name}", "format": "json"}
+                clean_target = target.strip()
+                if " " in clean_target:
+                    target_clause = f'("{clean_target}")'
+                else:
+                    target_clause = f"gene:{clean_target}"
+                params = {
+                    "query": f'{target_clause} AND organism_name:"{org_name}"',
+                    "format": "json",
+                }
                 search_res = await self._get(search_url, params=params)
                 data = self._safe_json(search_res)
 

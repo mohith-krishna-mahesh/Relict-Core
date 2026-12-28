@@ -44,9 +44,13 @@ class NCBIeUtilsClient(BaseClient):
 
         for target in valid_targets[:2]:
             try:
-                term = target
+                clean_target = target.strip()
+                if " " in clean_target:
+                    term = f'("{clean_target}")'
+                else:
+                    term = f"{clean_target}[Gene]"
                 if species:
-                    term = f"{target}[Gene] AND {species}[Organism]"
+                    term = f"{term} AND {species}[Organism]"
 
                 search_params = self._get_params(db="gene", term=term, retmax=3)
                 search_raw = await self._get(f"{self.BASE_URL}/esearch.fcgi", params=search_params)
