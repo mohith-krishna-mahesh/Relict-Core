@@ -85,3 +85,41 @@ async def test_retrieve_orchestrator_success(sample_context: RetrievalContext) -
     assert result.failure_code is None
     assert len(result.records) > 0
     assert any(s.source_name == "ensembl" for s in result.source_statuses)
+
+
+@pytest.mark.asyncio
+async def test_retrieve_falls_back_to_concise_phrase_targets() -> None:
+    orchestrator = RetrievalOrchestrator(
+        settings=RetrievalSettings(min_evidence_records=1, max_concurrency=4)
+    )
+    ctx = RetrievalContext(
+        project_context=ProjectContext(
+            project_id="p-rhino",
+            species="Diceros bicornis",
+            scope=Scope.CONSERVATION,
+            objective="Increase genetic diversity at the MHC class II locus in the captive black rhino population.",
+        ),
+        run_configuration=RunConfiguration(
+            candidate_genes=[],
+            max_edits=2,
+            strategy=StrategyMode.MINIMAL,
+        ),
+        structured_objective=StructuredObjective(
+            desired_change="increase genetic diversity at MHC class II locus",
+            retrieval_targets=["MHC class II locus in Diceros bicornis"],
+        ),
+    )
+
+    with patch(
+        "app.knowledge_retrieval.retrieval._CLIENT_REGISTRY",
+        {"ensembl": DummyClient},
+    ):
+        with patch(
+            "app.knowledge_retrieval.retrieval.get_sources_for_scope",
+            return_value=["ensembl"],
+        ):
+            result = await orchestrator.retrieve(ctx)
+
+    assert result.failure_code is None
+    assert len(result.records) > 0
+    assert result.records[0].entity_a == "MHC class II locus"

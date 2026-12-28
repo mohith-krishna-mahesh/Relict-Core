@@ -291,16 +291,80 @@ class RetrievalOrchestrator:
         # Filter out multi-word broad concept phrases and duplicates
         seen: set[str] = set()
         clean_targets: list[str] = []
+        skipped_phrases: list[str] = []
         for t in targets:
             clean = t.strip()
             clean_lower = clean.lower()
             if not clean or clean_lower in seen:
                 continue
-            # Skip long meta-phrases
+            # Defer long descriptive phrases; only fall back to them if no short targets exist.
             if len(clean.split()) > 4 or len(clean) > 40:
+                skipped_phrases.append(clean)
                 continue
             seen.add(clean_lower)
             clean_targets.append(clean)
+
+        if not clean_targets and (skipped_phrases or ctx.structured_objective.biological_processes):
+            species_tokens = {
+                tok.lower() for tok in (ctx.project_context.species or "").split() if tok
+            }
+            stop_words = {
+                "a",
+                "an",
+                "and",
+                "at",
+                "by",
+                "for",
+                "from",
+                "in",
+                "of",
+                "on",
+                "or",
+                "the",
+                "to",
+                "via",
+                "with",
+                "into",
+                "under",
+                "over",
+                "population",
+                "captive",
+                "wild",
+            } | species_tokens
+            fallback_sources = skipped_phrases + list(
+                ctx.structured_objective.biological_processes
+            )
+            for phrase in fallback_sources:
+                tokens = [
+                    tok.strip(".,;:()[]\"'")
+                    for tok in phrase.split()
+                    if tok.strip(".,;:()[]\"'")
+                ]
+                filtered = [tok for tok in tokens if tok.lower() not in stop_words]
+                if not filtered:
+                    continue
+                # Prefer a concise leading phrase (up to 4 tokens) so biological
+                # terms like "MHC class II locus" stay intact for upstream queries.
+                concise = " ".join(filtered[:4])
+                concise_lower = concise.lower()
+                if concise_lower not in seen and len(concise) <= 40:
+                    seen.add(concise_lower)
+                    clean_targets.append(concise)
+                    if len(clean_targets) >= 6:
+                        break
+            if clean_targets:
+                logger.info(
+                    "All raw retrieval targets exceeded length limits; derived %d concise "
+                    "fallback target(s) from descriptive phrases: %s",
+                    len(clean_targets),
+                    clean_targets,
+                )
+        elif skipped_phrases:
+            logger.debug(
+                "Skipped %d long descriptive retrieval phrase(s) because concise targets exist: %s",
+                len(skipped_phrases),
+                skipped_phrases,
+            )
 
         return clean_targets
 
