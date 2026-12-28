@@ -13,12 +13,9 @@ For detailed model-level diagnostics and probe data, see [app/core_model/trainin
   - **UNCONFIRMED (hypothesis):** `CLEAR` training rows are long gene-specific sentences, whereas short direction+target prompts appear in training almost exclusively as `CLARIFICATION_REQUIRED`.
   - **Status:** Retrain plan is deferred, pending the team lead's written `CLEAR`-vs-`CLARIFICATION_REQUIRED` decision.
 
-- **Evaluation metric scope (`OBSERVED`)**
-  - `app/core_model/training/evaluate.py` compares `ambiguity_status` only (`47/48` on the hand-authored eval set vs. `45/48` baseline). This measures ambiguity-gate accuracy, not field-level extraction quality.
-
 - **Descriptive `retrieval_targets` (`OBSERVED` / `UNCONFIRMED` downstream effect)**
   - **OBSERVED:** The model emits descriptive phrases in `retrieval_targets` (e.g., *"MHC class II locus in Diceros bicornis"*) rather than canonical gene symbols/IDs.
-  - **Note:** Knowledge Retrieval now derives concise fallback targets from descriptive phrases when no short targets exist (`f12b401`), but the model itself still emits phrase-style targets.
+  - **Note:** Knowledge Retrieval now derives concise fallback targets from descriptive phrases when no short targets exist (`f12b401`), and UniProt and NCBI eUtils now issue free-text queries for multi-word targets (`d4a1494`), but the model itself still emits phrase-style targets.
 
 ---
 
@@ -26,7 +23,7 @@ For detailed model-level diagnostics and probe data, see [app/core_model/trainin
 
 - **Rhino MHC run retrieval failure (`OBSERVED` / `UNCONFIRMED` remaining causes)**
   - **OBSERVED:** The Rhino MHC run previously failed at Knowledge Retrieval with `INSUFFICIENT_EVIDENCE`.
-  - **Status:** Phrase-target dropping in `_build_targets()` is fixed (`f12b401`) and Genome10K no longer emits records on unrelated HTTP 200 responses (`4150f88`), but an end-to-end live rerun is still needed to rule out sparse upstream data or species resolution issues.
+  - **Status:** Phrase-target dropping in `_build_targets()` is fixed (`f12b401`), Genome10K no longer emits records on unrelated HTTP 200 responses (`4150f88`), UniProt/NCBI eUtils support multi-word queries (`d4a1494`), and unambiguous species prefix matching (`"black rhino"` → `Diceros bicornis`) plus explicit `SpeciesResolutionError` messaging are in place (`068c4c0`). An end-to-end live rerun is still needed to rule out sparse upstream data.
 
 - **Post-plan partial analysis (`OBSERVED`, by design)**
   - Post-plan analysis returns `PARTIAL_ANALYSIS` when optional external tools (e.g., guide/risk tools) are unavailable; the run still completes by design.
