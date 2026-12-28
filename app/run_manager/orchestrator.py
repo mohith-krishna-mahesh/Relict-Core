@@ -491,7 +491,13 @@ class RunOrchestrator:
         logger.info("[%s] Stage 4/5: Plan Validation & Constraint Verification...", run_id)
 
         try:
-            validation = await self._validator.validate(selected_strategy, run_config)
+            validation = await self._validator.validate(
+                selected_strategy,
+                run_config,
+                project_context=project,
+                structured_objective=structured_objective,
+                evidence=evidence,
+            )
         except Exception as exc:
             return self._short_circuit(
                 run_id=run_id,

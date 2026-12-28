@@ -29,6 +29,7 @@ from app.models.requests import (
 )
 from app.models.responses import RunResult, Strategy
 from app.models.run_state import PostPlanAnalysisStatus, RunState, RunStatus
+from app.models.validation import ValidationResult
 from app.run_manager import RunOrchestrator, RunRepository
 from app.run_manager.progress import ProgressTracker
 from app.run_manager.repository import RunNotFoundError
@@ -783,3 +784,38 @@ class TestTimeoutGuard:
 
         # Verify downstream stage was never executed
         assert not retriever.called
+
+
+class TestValidatorContextWiring:
+    @pytest.mark.asyncio
+    async def test_validator_receives_project_objective_and_evidence(self) -> None:
+        captured: dict[str, object] = {}
+
+        class CapturingValidator:
+            async def validate(
+                self,
+                strategy,
+                run_config,
+                project_context=None,
+                structured_objective=None,
+                evidence=None,
+            ):
+                captured["project_context"] = project_context
+                captured["structured_objective"] = structured_objective
+                captured["evidence"] = evidence
+                return ValidationResult(
+                    valid=True,
+                    checks=["edit_budget", "target_coverage", "species_consistency"],
+                    violations=[],
+                    warnings=[],
+                )
+
+        project = _project()
+        orch, _repo = _make_orchestrator(validator=CapturingValidator())
+        res = await orch.execute(project, _run_config())
+
+        assert res.status == RunStatus.COMPLETE
+        assert captured["project_context"] == project
+        assert captured["structured_objective"] is not None
+        assert captured["evidence"] is not None
+        assert len(captured["evidence"]) > 0  # type: ignore[arg-type]

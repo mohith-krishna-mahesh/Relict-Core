@@ -60,6 +60,9 @@ class StrategyValidator(Protocol):
         self,
         strategy: Strategy,
         run_config: RunConfiguration,
+        project_context: ProjectContext | None = None,
+        structured_objective: StructuredObjective | None = None,
+        evidence: list[EvidenceRecord] | None = None,
     ) -> ValidationResult: ...
 
 
