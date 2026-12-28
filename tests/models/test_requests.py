@@ -54,7 +54,10 @@ class TestScope:
 
 class TestAmbiguityStatus:
     def test_values(self) -> None:
-        assert {a.value for a in AmbiguityStatus} == {"clear", "CLARIFICATION_REQUIRED"}
+        assert {a.value for a in AmbiguityStatus} == {"CLEAR", "CLARIFICATION_REQUIRED"}
+
+    def test_clear_value_is_uppercase(self) -> None:
+        assert AmbiguityStatus.CLEAR == "CLEAR"
 
     def test_clarification_required_value(self) -> None:
         assert AmbiguityStatus.CLARIFICATION_REQUIRED == "CLARIFICATION_REQUIRED"

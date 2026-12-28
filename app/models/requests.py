@@ -58,7 +58,7 @@ class AmbiguityStatus(StrEnum):
                              the researcher before the run can continue.
     """
 
-    CLEAR = "clear"
+    CLEAR = "CLEAR"
     CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
 
 
