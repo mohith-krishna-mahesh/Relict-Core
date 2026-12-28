@@ -819,3 +819,19 @@ class TestValidatorContextWiring:
         assert captured["structured_objective"] is not None
         assert captured["evidence"] is not None
         assert len(captured["evidence"]) > 0  # type: ignore[arg-type]
+
+    @pytest.mark.asyncio
+    async def test_species_resolution_error_is_distinctly_labelled(self) -> None:
+        from app.knowledge_retrieval.species import SpeciesResolutionError
+
+        class FailingSpeciesRetriever:
+            async def retrieve(self, context):
+                raise SpeciesResolutionError("Species 'black rhino' could not be resolved.")
+
+        orch, _repo = _make_orchestrator(retriever=FailingSpeciesRetriever())
+        res = await orch.execute(_project(), _run_config())
+
+        assert res.status == RunStatus.FAILED
+        assert res.failure is not None
+        assert res.failure.code == FailureCode.INSUFFICIENT_EVIDENCE
+        assert res.failure.message.startswith("Species resolution error:")

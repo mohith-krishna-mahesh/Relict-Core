@@ -86,3 +86,12 @@ class TestSpeciesResolver:
         assert resolver.resolve("9999999999999") is None
         assert resolver.resolve("") is None
         assert resolver.resolve(None) is None
+
+    def test_resolve_unambiguous_common_name_prefix(self, resolver: SpeciesResolver) -> None:
+        rhino = resolver.resolve("black rhino")
+        assert rhino is not None
+        assert rhino.scientific_name == "Diceros bicornis"
+
+    def test_resolve_ambiguous_prefix_returns_none(self, resolver: SpeciesResolver) -> None:
+        # "black f" has no exact match and matches multiple species, so it must not guess.
+        assert resolver.resolve("black f") is None

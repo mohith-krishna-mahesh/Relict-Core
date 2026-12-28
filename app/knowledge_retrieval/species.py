@@ -303,6 +303,20 @@ class SpeciesResolver:
         if row:
             return self._row_to_model(row)
 
+        # 6. Unambiguous single-match prefix fallback (e.g. "black rhino" -> "Black rhinoceros")
+        if len(norm) >= 4:
+            pattern = f"{norm}%"
+            cur.execute(
+                "SELECT id, scientific_name, common_name, taxonomy_id, ensembl_name, "
+                "source, is_extinct, has_genome_data, tags, aliases "
+                "FROM species WHERE lower(common_name) LIKE ? OR lower(scientific_name) LIKE ? "
+                "LIMIT 2",
+                (pattern, pattern),
+            )
+            matches = cur.fetchall()
+            if len(matches) == 1:
+                return self._row_to_model(matches[0])
+
         return None
 
     def get_by_taxonomy_id(self, tax_id: int | str) -> CanonicalSpecies | None:

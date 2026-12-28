@@ -349,11 +349,17 @@ class RunOrchestrator:
         try:
             retrieval_result = await self._retriever.retrieve(retrieval_ctx)
         except Exception as exc:
+            from app.knowledge_retrieval.species import SpeciesResolutionError
+
+            if isinstance(exc, SpeciesResolutionError):
+                message = f"Species resolution error: {exc}"
+            else:
+                message = f"Knowledge retrieval error: {exc}"
             return self._short_circuit(
                 run_id=run_id,
                 state=state,
                 code=FailureCode.INSUFFICIENT_EVIDENCE,
-                message=f"Knowledge retrieval error: {exc}",
+                message=message,
                 stage=PipelineStage.RETRIEVAL,
                 project=project,
                 run_config=run_config,
