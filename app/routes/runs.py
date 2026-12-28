@@ -97,12 +97,21 @@ async def _background_execute(
         rekeyed = internal_result.model_copy(update={"run_id": route_run_id})
         repository.save_result(rekeyed)
 
-        # Update the pre-saved RunState to the final status
-        final_state = RunState(
-            run_id=route_run_id,
-            status=internal_result.status,
-            timestamps={"completed": datetime.now(tz=UTC)},
-            errors=internal_result.warnings,
+        # Preserve the orchestrator's persisted final RunState (progress,
+        # post_plan_analysis_status, current_stage, timestamps, errors).
+        try:
+            existing_state = repository.load_state(route_run_id)
+        except RunNotFoundError:
+            existing_state = RunState(run_id=route_run_id, status=internal_result.status)
+
+        final_timestamps = dict(existing_state.timestamps)
+        final_timestamps.setdefault("completed", datetime.now(tz=UTC))
+        final_state = existing_state.model_copy(
+            update={
+                "status": internal_result.status,
+                "timestamps": final_timestamps,
+                "errors": existing_state.errors or list(internal_result.warnings),
+            }
         )
         repository.save_state(final_state)
 

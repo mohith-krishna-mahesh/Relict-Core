@@ -781,3 +781,31 @@ class TestTimeoutAPI:
         assert get_resp.json()["status"] in {"complete", "failed"}
 
         _clear()
+
+
+class TestBackgroundStatePreservation:
+    def teardown_method(self) -> None:
+        _clear()
+
+    def test_completed_run_preserves_progress_and_post_plan_status(self) -> None:
+        from app.models.run_state import PostPlanAnalysisStatus
+
+        orch, repo = _make_orchestrator()
+        tc = _client_with(orch, repo)
+        post_resp = tc.post("/v1/runs", json=_VALID_BODY)
+        assert post_resp.status_code == 200
+        run_id = post_resp.json()["run_id"]
+
+        for _ in range(50):
+            state = repo.load_state(run_id)
+            if state.status.value == "complete":
+                break
+            time.sleep(0.05)
+
+        state = repo.load_state(run_id)
+        assert state.status.value == "complete"
+        assert state.progress == 1.0
+        assert state.post_plan_analysis_status == PostPlanAnalysisStatus.COMPLETE
+        assert "queued" in state.timestamps
+        assert "started" in state.timestamps
+        assert "completed" in state.timestamps
